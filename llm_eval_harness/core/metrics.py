@@ -1,24 +1,14 @@
-"""
-Aggregates per-sample results into run-level metrics.
+"""Aggregates per-sample evaluation results into run-level metrics."""
 
-BUILD THIS LAST of the core/ files — it's the simplest, and it's much
-easier to design once you already have real `result` dicts flowing out
-of the runner to look at. Notice everything here is a `@property`
-computed on demand from `self.results`, not maintained incrementally —
-for eval-run sizes (dozens to low thousands of samples) that's simpler
-and less bug-prone than incremental running averages, and correctness
-matters more than micro-optimizing this.
-"""
-
-from typing import List, Dict, Any
 from statistics import mean
+from typing import Any, Dict, List
 
 
 class MetricsTracker:
     def __init__(self):
         self.results: List[Dict[str, Any]] = []
 
-    def add(self, result: Dict[str, Any]):
+    def add(self, result: Dict[str, Any]) -> None:
         self.results.append(result)
 
     @property
@@ -41,21 +31,13 @@ class MetricsTracker:
 
     @property
     def total_tokens(self) -> Dict[str, int]:
-        # Guards against None usage (e.g. a provider that didn't report
-        # token counts) rather than assuming every result has clean data —
-        # worth defending against, since not every provider/response
-        # shape guarantees usage metadata.
         prompt = 0
         completion = 0
         for r in self.results:
-            usage = r.get("usage") or {}
-            if usage and isinstance(usage, dict):
-                pt = usage.get("prompt_tokens")
-                ct = usage.get("completion_tokens")
-                if pt is not None:
-                    prompt += pt
-                if ct is not None:
-                    completion += ct
+            usage = r.get("usage")
+            if isinstance(usage, dict):
+                prompt += usage.get("prompt_tokens") or 0
+                completion += usage.get("completion_tokens") or 0
         return {"prompt": prompt, "completion": completion}
 
     def summary(self) -> Dict[str, Any]:
