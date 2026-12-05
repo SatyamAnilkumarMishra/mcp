@@ -1,4 +1,3 @@
-import pytest
 from evaluators.exact_match import ExactMatchEvaluator
 from evaluators.keyword_match import KeywordMatchEvaluator
 from evaluators.rubric import RubricEvaluator
