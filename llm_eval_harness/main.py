@@ -1,27 +1,20 @@
-# Entry point / CLI wiring. BUILD THIS FILE LAST.
-#
-# It has almost no logic of its own — it parses args, assembles the
-# pieces you already built (dataset, target, evaluators, runner,
-# reporter) and calls them in order. If you find yourself writing real
-# logic here, it probably belongs in one of the other modules instead.
-
-import asyncio
 import argparse
+import asyncio
 import json
 from typing import Dict
 
 from config.settings import settings
+from core.runner import EvaluationRunner
 from dataset.loader import DatasetLoader
-from target.factory import get_model_target
 from evaluators.base import BaseEvaluator
 from evaluators.exact_match import ExactMatchEvaluator
 from evaluators.keyword_match import KeywordMatchEvaluator
-from evaluators.rubric import RubricEvaluator
 from evaluators.llm_judge import LLMJudgeEvaluator
-from target.providers import GeminiTarget
-from core.runner import EvaluationRunner
-from reports.reporter import Reporter
+from evaluators.rubric import RubricEvaluator
 from experiments.compare import ModelComparison
+from reports.reporter import Reporter
+from target.factory import get_model_target
+from target.providers import GeminiTarget
 
 
 def build_evaluators() -> Dict[str, BaseEvaluator]:
@@ -42,24 +35,19 @@ def build_evaluators() -> Dict[str, BaseEvaluator]:
         ),
     }
 
-    # Only register LLM judge if Gemini key is available
     if settings.gemini_api_key:
         judge_target = GeminiTarget(
             model_name=settings.gemini_judge_model,
             api_key=settings.gemini_api_key,
         )
-        evals["llm_judge"] = LLMJudgeEvaluator(
-            judge_target=judge_target, threshold=0.7
-        )
+        evals["llm_judge"] = LLMJudgeEvaluator(judge_target=judge_target, threshold=0.7)
 
     return evals
 
 
-async def main():
+async def main() -> None:
     parser = argparse.ArgumentParser(description="Custom LLM Eval Harness")
-    parser.add_argument(
-        "--dataset", default="dataset/sample_eval.json", help="Path to eval dataset"
-    )
+    parser.add_argument("--dataset", default="dataset/sample_eval.json", help="Path to eval dataset")
     parser.add_argument(
         "--provider",
         default="gemini",
@@ -74,14 +62,8 @@ async def main():
         default=settings.max_concurrent,
         help="Max concurrent API calls",
     )
-    parser.add_argument(
-        "--output-csv", default="report.csv", help="CSV report filename"
-    )
-    parser.add_argument(
-        "--compare",
-        action="store_true",
-        help="Run comparison mode (requires editing compare configs in code)",
-    )
+    parser.add_argument("--output-csv", default="report.csv", help="CSV report filename")
+    parser.add_argument("--compare", action="store_true", help="Run multi-model comparison mode")
 
     args = parser.parse_args()
     evaluators = build_evaluators()
@@ -103,9 +85,7 @@ async def main():
                 "system_prompt": args.system_prompt,
                 "kwargs": {"api_key": settings.groq_api_key, "base_url": settings.groq_base_url},
                 "max_concurrent": 1,
-                
             },
-            # Add more models here manually or load from a JSON config
         ]
         comp = ModelComparison(args.dataset, evaluators)
         await comp.compare(compare_configs)
