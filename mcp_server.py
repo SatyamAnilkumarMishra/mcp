@@ -1,19 +1,12 @@
-"""
-Custom Model Context Protocol (MCP) server implementation.
-Handles JSON-RPC 2.0 requests over stdio using standard Python modules.
-"""
+"""Standalone stdio JSON-RPC 2.0 MCP server implementation."""
 
-import sys
 import json
+import sys
 import traceback
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {
-    "name": "custom-mcp-server",
-    "version": "1.0.0"
-}
+SERVER_INFO = {"name": "custom-mcp-server", "version": "1.0.0"}
 
-# Standard JSON-RPC 2.0 error codes
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601
@@ -21,12 +14,8 @@ INVALID_PARAMS = -32602
 INTERNAL_ERROR = -32603
 
 
-# --- Tool Handlers ---
-
 def tool_add_numbers(args: dict) -> dict:
-    a = args.get("a", 0)
-    b = args.get("b", 0)
-    return {"sum": a + b}
+    return {"sum": args.get("a", 0) + args.get("b", 0)}
 
 
 def tool_compute_average(args: dict) -> dict:
@@ -43,11 +32,11 @@ TOOLS = {
             "type": "object",
             "properties": {
                 "a": {"type": "number", "description": "First number"},
-                "b": {"type": "number", "description": "Second number"}
+                "b": {"type": "number", "description": "Second number"},
             },
-            "required": ["a", "b"]
+            "required": ["a", "b"],
         },
-        "handler": tool_add_numbers
+        "handler": tool_add_numbers,
     },
     "compute_average": {
         "description": "Calculate the arithmetic mean for a list of values.",
@@ -57,47 +46,41 @@ TOOLS = {
                 "values": {
                     "type": "array",
                     "items": {"type": "number"},
-                    "description": "List of numeric values"
+                    "description": "List of numeric values",
                 }
             },
-            "required": ["values"]
+            "required": ["values"],
         },
-        "handler": tool_compute_average
-    }
+        "handler": tool_compute_average,
+    },
 }
-
-# --- Resources ---
 
 RESOURCES = {
     "file://config/default.json": {
         "name": "Default Configuration",
         "description": "Application default settings",
         "mimeType": "application/json",
-        "content": json.dumps({"mode": "production", "timeout": 30}, indent=2)
+        "content": json.dumps({"mode": "production", "timeout": 30}, indent=2),
     },
     "file://docs/readme.txt": {
         "name": "Server Documentation",
         "description": "Basic server usage instructions",
         "mimeType": "text/plain",
-        "content": "MCP server running over stdio without third-party frameworks."
-    }
+        "content": "MCP server running over stdio without third-party frameworks.",
+    },
 }
-
-# --- Prompts ---
 
 PROMPTS = {
     "summarize_data": {
         "description": "Generate a concise summary of the provided data points.",
         "arguments": [
             {"name": "dataset_name", "description": "Name of the target dataset", "required": True},
-            {"name": "focus_area", "description": "Key attribute to emphasize", "required": False}
+            {"name": "focus_area", "description": "Key attribute to emphasize", "required": False},
         ],
-        "template": "Please summarize the findings from '{dataset_name}' with a focus on {focus_area}."
+        "template": "Please summarize the findings from '{dataset_name}' with a focus on {focus_area}.",
     }
 }
 
-
-# --- Protocol Transport Helpers ---
 
 def write_message(message: dict) -> None:
     sys.stdout.write(json.dumps(message) + "\n")
@@ -115,17 +98,11 @@ def error_response(msg_id, code: int, message: str, data=None) -> dict:
     return {"jsonrpc": "2.0", "id": msg_id, "error": error_obj}
 
 
-# --- Request Handlers ---
-
 def handle_initialize(msg_id, params: dict) -> dict:
     return success_response(msg_id, {
         "protocolVersion": PROTOCOL_VERSION,
-        "capabilities": {
-            "tools": {},
-            "resources": {},
-            "prompts": {}
-        },
-        "serverInfo": SERVER_INFO
+        "capabilities": {"tools": {}, "resources": {}, "prompts": {}},
+        "serverInfo": SERVER_INFO,
     })
 
 
@@ -135,11 +112,7 @@ def handle_initialized(params: dict) -> None:
 
 def handle_tools_list(msg_id, params: dict) -> dict:
     tool_list = [
-        {
-            "name": name,
-            "description": spec["description"],
-            "inputSchema": spec["inputSchema"]
-        }
+        {"name": name, "description": spec["description"], "inputSchema": spec["inputSchema"]}
         for name, spec in TOOLS.items()
     ]
     return success_response(msg_id, {"tools": tool_list})
@@ -156,12 +129,12 @@ def handle_tools_call(msg_id, params: dict) -> dict:
         result = TOOLS[tool_name]["handler"](args)
         return success_response(msg_id, {
             "content": [{"type": "text", "text": json.dumps(result, default=str)}],
-            "isError": False
+            "isError": False,
         })
     except Exception as exc:
         return success_response(msg_id, {
             "content": [{"type": "text", "text": f"Error: {exc}"}],
-            "isError": True
+            "isError": True,
         })
 
 
@@ -171,7 +144,7 @@ def handle_resources_list(msg_id, params: dict) -> dict:
             "uri": uri,
             "name": item["name"],
             "description": item["description"],
-            "mimeType": item["mimeType"]
+            "mimeType": item["mimeType"],
         }
         for uri, item in RESOURCES.items()
     ]
@@ -185,23 +158,13 @@ def handle_resources_read(msg_id, params: dict) -> dict:
 
     item = RESOURCES[uri]
     return success_response(msg_id, {
-        "contents": [
-            {
-                "uri": uri,
-                "mimeType": item["mimeType"],
-                "text": item["content"]
-            }
-        ]
+        "contents": [{"uri": uri, "mimeType": item["mimeType"], "text": item["content"]}]
     })
 
 
 def handle_prompts_list(msg_id, params: dict) -> dict:
     prompt_list = [
-        {
-            "name": name,
-            "description": spec["description"],
-            "arguments": spec.get("arguments", [])
-        }
+        {"name": name, "description": spec["description"], "arguments": spec.get("arguments", [])}
         for name, spec in PROMPTS.items()
     ]
     return success_response(msg_id, {"prompts": prompt_list})
@@ -215,18 +178,14 @@ def handle_prompts_get(msg_id, params: dict) -> dict:
         return error_response(msg_id, INVALID_PARAMS, f"Prompt not found: {name}")
 
     spec = PROMPTS[name]
-    dataset = args.get("dataset_name", "dataset")
-    focus = args.get("focus_area", "key metrics")
-    formatted = spec["template"].format(dataset_name=dataset, focus_area=focus)
+    formatted = spec["template"].format(
+        dataset_name=args.get("dataset_name", "dataset"),
+        focus_area=args.get("focus_area", "key metrics"),
+    )
 
     return success_response(msg_id, {
         "description": spec["description"],
-        "messages": [
-            {
-                "role": "user",
-                "content": {"type": "text", "text": formatted}
-            }
-        ]
+        "messages": [{"role": "user", "content": {"type": "text", "text": formatted}}],
     })
 
 
@@ -254,7 +213,6 @@ def process_message(msg: dict):
             return None
         return error_response(msg_id, INVALID_REQUEST, "Missing method")
 
-    # Notifications do not have an id field
     if msg_id is None:
         handler = NOTIFICATION_ROUTER.get(method)
         if handler:
@@ -271,7 +229,7 @@ def process_message(msg: dict):
         return error_response(msg_id, INTERNAL_ERROR, "Internal server error", data=traceback.format_exc())
 
 
-def run():
+def run() -> None:
     for line in sys.stdin:
         raw = line.strip()
         if not raw:
